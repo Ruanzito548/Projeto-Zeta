@@ -39,4 +39,7 @@ npm run dev
 
 ## Precos do WoW Forever
 
-Os precos do AuctionHouse.fyi usam o mercado PvP US Horda.
+Os precos do AuctionHouse.fyi usam o mercado PvP US Horda. Sem chave, a API
+fornece snapshots publicos horarios. Para precos ao vivo, configure
+`AUCTIONHOUSE_API_KEY` no ambiente do servidor com os recursos `api.read` e
+`prices.live` habilitados.

@@ -16,7 +16,9 @@ export interface AhItemPriceResult {
   itemId: number;
   price: number;
   quantity: number | null;
-  lastUpdated: number;
+  lastUpdated: number | null;
+  market: AhMarket;
+  live: boolean;
   ok: boolean;
 }
 
@@ -73,18 +75,34 @@ async function fetchSingleItemPrice(
 
   const response = await fetch(url, {
     method: "GET",
-    headers: {
-      "Content-Type": "application/json",
-    },
+    headers: process.env.AUCTIONHOUSE_API_KEY?.trim()
+      ? { Authorization: `Bearer ${process.env.AUCTIONHOUSE_API_KEY.trim()}` }
+      : undefined,
     cache: "no-store",
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      throw new Error("A chave AUCTIONHOUSE_API_KEY do AuctionHouse.fyi é inválida ou expirou.");
+    }
+
+    if (response.status === 403) {
+      throw new Error(
+        "A chave do AuctionHouse.fyi precisa ter os recursos api.read e prices.live habilitados.",
+      );
+    }
+
+    if (response.status !== 404) {
+      throw new Error(`AuctionHouse.fyi respondeu com HTTP ${response.status}.`);
+    }
+
     return {
       itemId,
       price: 0,
       quantity: null,
-      lastUpdated: Date.now(),
+      lastUpdated: null,
+      market,
+      live: false,
       ok: false,
     };
   }
@@ -96,7 +114,9 @@ async function fetchSingleItemPrice(
       itemId,
       price: 0,
       quantity: data.row?.[1] ?? null,
-      lastUpdated: data.row?.[2] ?? Date.now(),
+      lastUpdated: data.row?.[2] ?? null,
+      market,
+      live: data.live === true,
       ok: false,
     };
   }
@@ -108,6 +128,8 @@ async function fetchSingleItemPrice(
     price,
     quantity,
     lastUpdated: at,
+    market,
+    live: data.live === true,
     ok: true,
   };
 }

@@ -36,6 +36,8 @@ describe("AuctionHouse.fyi: preço de item", () => {
         price: 125,
         quantity: 50,
         lastUpdated: 1_790_683_200_000,
+        market: "forever.pvp.horde.us",
+        live: false,
         ok: true,
       });
     } finally {
@@ -54,8 +56,50 @@ describe("AuctionHouse.fyi: preço de item", () => {
       assert.equal(price.price, 0);
       assert.equal(price.quantity, null);
       assert.equal(price.lastUpdated, 1_790_683_200_000);
+      assert.equal(price.live, false);
     } finally {
       globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("usa a chave configurada para solicitar preços ao vivo", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalApiKey = process.env.AUCTIONHOUSE_API_KEY;
+    let authorization = "";
+    process.env.AUCTIONHOUSE_API_KEY = "test-api-key";
+    globalThis.fetch = (async (_input, init) => {
+      authorization = new Headers(init?.headers).get("Authorization") ?? "";
+      return jsonResponse({ row: [125, 50, 1_790_683_200_000], live: true });
+    }) as typeof fetch;
+
+    try {
+      const [price] = await fetchItemPricesFromAuctionHouse([2589]);
+      assert.equal(authorization, "Bearer test-api-key");
+      assert.equal(price.live, true);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalApiKey === undefined) {
+        delete process.env.AUCTIONHOUSE_API_KEY;
+      } else {
+        process.env.AUCTIONHOUSE_API_KEY = originalApiKey;
+      }
+    }
+  });
+
+  it("explica quando a chave não tem acesso a preços ao vivo", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalConsoleError = console.error;
+    globalThis.fetch = (async () => new Response("", { status: 403 })) as typeof fetch;
+    console.error = () => undefined;
+
+    try {
+      await assert.rejects(
+        fetchItemPricesFromAuctionHouse([2589]),
+        /api\.read e prices\.live/,
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+      console.error = originalConsoleError;
     }
   });
 });

@@ -41,7 +41,13 @@ const TABS = ["dashboard", "import", "reagents"] as const;
 type TabId = (typeof TABS)[number];
 
 type PriceLookupResponse = {
-  results?: Array<{ name?: string; itemId?: number | null; price: number; ok: boolean }>;
+  results?: Array<{
+    name?: string;
+    itemId?: number | null;
+    price: number;
+    live?: boolean;
+    ok: boolean;
+  }>;
   error?: string;
 };
 
@@ -1165,6 +1171,14 @@ export function WowVersionWorkspace({ version }: { version: WowVersion }) {
         }
       }
 
+      const availablePrices = (data.results ?? []).filter((row) => row.ok && row.price > 0);
+      if (availablePrices.length === 0) {
+        if (!silent) {
+          toast.error("AuctionHouse.fyi não encontrou preços disponíveis para os itens cadastrados.");
+        }
+        return;
+      }
+
       const syncedAt = new Date().toISOString();
       const updateReagentPrices = (entries: ReagentEntry[]) =>
         applyCalculatedReagentPrices(entries.map((entry) => {
@@ -1206,11 +1220,24 @@ export function WowVersionWorkspace({ version }: { version: WowVersion }) {
       setPersonalSnapshot(nextPersonalSnapshot);
 
       if (!silent) {
-        toast.success(isForever
-          ? "Precos atualizados via AuctionHouse.fyi."
-          : version === "retail"
+        if (isForever) {
+          const livePrices = availablePrices.filter((row) => row.live).length;
+          const updateSummary = `${availablePrices.length} de ${data.results?.length ?? 0} itens`;
+          const snapshotPrices = availablePrices.length - livePrices;
+          const sourceSummary = livePrices === 0
+            ? `snapshot horário do AuctionHouse.fyi (${updateSummary})`
+            : snapshotPrices === 0
+              ? `AuctionHouse.fyi ao vivo (${updateSummary})`
+              : `AuctionHouse.fyi: ${livePrices} ao vivo e ${snapshotPrices} via snapshot horário (${updateSummary})`;
+          const liveKeyHint = livePrices < availablePrices.length
+            ? " Configure AUCTIONHOUSE_API_KEY com api.read e prices.live para preços ao vivo."
+            : "";
+          toast.success(`Preços atualizados via ${sourceSummary}.${liveKeyHint}`);
+        } else {
+          toast.success(version === "retail"
             ? "Precos atualizados pela Blizzard."
             : "Precos atualizados via TSM.");
+        }
       }
 
       // Persist prices globally so all users see updated values

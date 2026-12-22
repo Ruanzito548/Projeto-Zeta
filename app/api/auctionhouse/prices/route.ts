@@ -40,11 +40,14 @@ export async function GET(request: NextRequest) {
 
     const prices = await fetchItemPricesFromAuctionHouse(parsedIds);
     
-    const response = NextResponse.json({ 
+    const response = NextResponse.json({
       results: prices.map((p) => ({
         name: "", // AuctionHouse.fyi doesn't provide names
         itemId: p.itemId,
         price: p.price,
+        market: p.market,
+        lastUpdated: p.lastUpdated,
+        live: p.live,
         ok: p.ok,
       })),
     });
