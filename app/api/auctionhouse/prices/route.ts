@@ -2,6 +2,8 @@ import { fetchItemPricesFromAuctionHouse } from "@/lib/modules/auctionhouse-serv
 import { isWowVersion } from "@/lib/wow/versions";
 import { NextResponse, type NextRequest } from "next/server";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(request: NextRequest) {
   const version = request.nextUrl.searchParams.get("version")?.trim() ?? "";
   const itemIds = request.nextUrl.searchParams.get("items")?.split(",") ?? [];
@@ -38,7 +40,7 @@ export async function GET(request: NextRequest) {
 
     const prices = await fetchItemPricesFromAuctionHouse(parsedIds);
     
-    return NextResponse.json({ 
+    const response = NextResponse.json({ 
       results: prices.map((p) => ({
         name: "", // AuctionHouse.fyi doesn't provide names
         itemId: p.itemId,
@@ -46,6 +48,8 @@ export async function GET(request: NextRequest) {
         ok: p.ok,
       })),
     });
+    response.headers.set("Cache-Control", "no-store, max-age=0");
+    return response;
   } catch (error) {
     return NextResponse.json(
       {

@@ -1190,22 +1190,20 @@ export function WowVersionWorkspace({ version }: { version: WowVersion }) {
           return { ...craft, auctionPrice: price, updatedAt: syncedAt };
         });
 
-      setSnapshot((prev) => {
-        return {
-          ...prev,
-          reagents: updateReagentPrices(prev.reagents),
-          crafts: updateCraftPrices(prev.crafts),
-          lastTsmSyncAt: syncedAt,
-        };
-      });
+      const nextSnapshot: ModuleSnapshot = {
+        ...snapshot,
+        reagents: updateReagentPrices(snapshot.reagents),
+        crafts: updateCraftPrices(snapshot.crafts),
+        lastTsmSyncAt: syncedAt,
+      };
+      const nextPersonalSnapshot: PersonalDashboardSnapshot = {
+        ...personalSnapshot,
+        importedCrafts: updateCraftPrices(personalSnapshot.importedCrafts),
+        reagents: updateReagentPrices(personalSnapshot.reagents),
+      };
 
-      setPersonalSnapshot((prev) => {
-        return {
-          ...prev,
-          importedCrafts: updateCraftPrices(prev.importedCrafts),
-          reagents: updateReagentPrices(prev.reagents),
-        };
-      });
+      setSnapshot(nextSnapshot);
+      setPersonalSnapshot(nextPersonalSnapshot);
 
       if (!silent) {
         toast.success(isForever
@@ -1217,8 +1215,8 @@ export function WowVersionWorkspace({ version }: { version: WowVersion }) {
 
       // Persist prices globally so all users see updated values
       void saveGlobalReagentPricesToCloud(
-        updateReagentPrices(snapshot.reagents),
-        updateCraftPrices(snapshot.crafts),
+        nextSnapshot.reagents,
+        nextSnapshot.crafts,
         syncedAt,
         version,
       );

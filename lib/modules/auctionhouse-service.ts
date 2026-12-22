@@ -28,7 +28,31 @@ export async function fetchItemPricesFromAuctionHouse(
 ): Promise<AhItemPriceResult[]> {
   try {
     const results = await Promise.all(
-      itemIds.map((itemId) => fetchSingleItemPrice(itemId, market)),
+      itemIds.map(async (itemId) => {
+        const preferred = await fetchSingleItemPrice(itemId, market);
+        if (preferred.ok) {
+          return preferred;
+        }
+
+        const fallbackMarkets: AhMarket[] = [
+          "forever.normal.horde.us",
+          "forever.normal.alliance.us",
+          "forever.pvp.alliance.us",
+        ];
+
+        for (const fallbackMarket of fallbackMarkets) {
+          if (fallbackMarket === market) {
+            continue;
+          }
+
+          const fallback = await fetchSingleItemPrice(itemId, fallbackMarket);
+          if (fallback.ok) {
+            return fallback;
+          }
+        }
+
+        return preferred;
+      }),
     );
     return results;
   } catch (error) {
