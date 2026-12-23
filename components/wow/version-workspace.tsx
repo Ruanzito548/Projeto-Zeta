@@ -41,11 +41,11 @@ const TABS = ["dashboard", "import", "reagents"] as const;
 type TabId = (typeof TABS)[number];
 
 type PriceLookupResponse = {
+  snapshotAt?: number | null;
   results?: Array<{
     name?: string;
     itemId?: number | null;
     price: number;
-    live?: boolean;
     ok: boolean;
   }>;
   error?: string;
@@ -1174,12 +1174,15 @@ export function WowVersionWorkspace({ version }: { version: WowVersion }) {
       const availablePrices = (data.results ?? []).filter((row) => row.ok && row.price > 0);
       if (availablePrices.length === 0) {
         if (!silent) {
-          toast.error("AuctionHouse.fyi não encontrou preços disponíveis para os itens cadastrados.");
+          toast.error("O Auction House não encontrou preços disponíveis para os itens cadastrados.");
         }
         return;
       }
 
-      const syncedAt = new Date().toISOString();
+      const syncedAt =
+        typeof data.snapshotAt === "number" && Number.isFinite(data.snapshotAt)
+          ? new Date(data.snapshotAt).toISOString()
+          : new Date().toISOString();
       const updateReagentPrices = (entries: ReagentEntry[]) =>
         applyCalculatedReagentPrices(entries.map((entry) => {
           const marketPrice = byId.get(entry.itemId) ?? byName.get(entry.name.trim().toLowerCase());
@@ -1221,18 +1224,10 @@ export function WowVersionWorkspace({ version }: { version: WowVersion }) {
 
       if (!silent) {
         if (isForever) {
-          const livePrices = availablePrices.filter((row) => row.live).length;
           const updateSummary = `${availablePrices.length} de ${data.results?.length ?? 0} itens`;
-          const snapshotPrices = availablePrices.length - livePrices;
-          const sourceSummary = livePrices === 0
-            ? `snapshot horário do AuctionHouse.fyi (${updateSummary})`
-            : snapshotPrices === 0
-              ? `AuctionHouse.fyi ao vivo (${updateSummary})`
-              : `AuctionHouse.fyi: ${livePrices} ao vivo e ${snapshotPrices} via snapshot horário (${updateSummary})`;
-          const liveKeyHint = livePrices < availablePrices.length
-            ? " Configure AUCTIONHOUSE_API_KEY com api.read e prices.live para preços ao vivo."
-            : "";
-          toast.success(`Preços atualizados via ${sourceSummary}.${liveKeyHint}`);
+          toast.success(
+            `Preços atualizados pelo snapshot horário do Auction House (${updateSummary}; ${formatDateTime(syncedAt)}).`,
+          );
         } else {
           toast.success(version === "retail"
             ? "Precos atualizados pela Blizzard."
@@ -1830,7 +1825,7 @@ export function WowVersionWorkspace({ version }: { version: WowVersion }) {
                 {syncingPrices
                   ? "Atualizando..."
                   : version === "forever"
-                    ? "Atualizar precos via AuctionHouse.fyi"
+                    ? "Atualizar preços via Auction House"
                     : "Atualizar precos via TSM"}
               </Button>
               <label className="cursor-pointer rounded-xl border border-[rgba(69,190,95,0.28)] bg-[linear-gradient(180deg,rgba(9,18,21,0.95),rgba(4,10,16,0.96))] px-4 py-2.5 text-sm font-medium text-[#e8ffeb] shadow-[0_0_0_1px_rgba(34,197,94,0.18)_inset] hover:border-[rgba(158,255,138,0.4)]">

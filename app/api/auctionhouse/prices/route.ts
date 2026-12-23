@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
 
   if (version !== "forever") {
     return NextResponse.json(
-      { error: "AuctionHouse.fyi esta disponivel apenas para WoW Forever." },
+      { error: "A API do Auction House está disponível apenas para WoW Forever." },
       { status: 400 },
     );
   }
@@ -41,13 +41,12 @@ export async function GET(request: NextRequest) {
     const prices = await fetchItemPricesFromAuctionHouse(parsedIds);
     
     const response = NextResponse.json({
+      snapshotAt: prices.find((price) => price.lastUpdated !== null)?.lastUpdated ?? null,
       results: prices.map((p) => ({
-        name: "", // AuctionHouse.fyi doesn't provide names
+        name: "",
         itemId: p.itemId,
         price: p.price,
         market: p.market,
-        lastUpdated: p.lastUpdated,
-        live: p.live,
         ok: p.ok,
       })),
     });
@@ -59,7 +58,7 @@ export async function GET(request: NextRequest) {
         error:
           error instanceof Error
             ? error.message
-            : "Erro ao buscar precos no AuctionHouse.fyi.",
+            : "Erro ao buscar preços no Auction House.",
       },
       { status: 500 },
     );

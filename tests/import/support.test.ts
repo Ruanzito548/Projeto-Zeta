@@ -19,87 +19,85 @@ function jsonResponse(body: unknown, init: ResponseInit = {}) {
   return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" }, ...init });
 }
 
-describe("AuctionHouse.fyi: preço de item", () => {
-  it("usa o preço e a quantidade observados no mercado", async () => {
+describe("Auction House: preços do WoW Forever", () => {
+  it("usa o ask por unidade do snapshot PvP Horda para cada item", async () => {
     const originalFetch = globalThis.fetch;
     let requestedUrl = "";
-    globalThis.fetch = (async (input) => {
+    let requestCache: RequestCache | undefined;
+    globalThis.fetch = (async (input, init) => {
       requestedUrl = String(input);
-      return jsonResponse({ row: [125, 50, 1_790_683_200_000] });
+      requestCache = init?.cache;
+      return jsonResponse({
+        t: 1_790_683_200_000,
+        f: ["ask", "listed", "median"],
+        items: [
+          { id: 2770, o: [292, 4809, 340] },
+          { id: 2589, o: [125, 50, 125] },
+        ],
+      });
     }) as typeof fetch;
 
     try {
-      const [price] = await fetchItemPricesFromAuctionHouse([2589]);
-      assert.equal(requestedUrl, "https://auctionhouse.fyi/api/v1/ah/forever.pvp.horde.us/2589");
-      assert.deepEqual(price, {
-        itemId: 2589,
-        price: 125,
-        quantity: 50,
-        lastUpdated: 1_790_683_200_000,
-        market: "forever.pvp.horde.us",
-        live: false,
-        ok: true,
-      });
+      const prices = await fetchItemPricesFromAuctionHouse([2770, 2589]);
+      assert.equal(requestedUrl, "https://auctionhouse.tk.gg/api/m/us-2-113");
+      assert.equal(requestCache, "no-store");
+      assert.deepEqual(prices, [
+        {
+          itemId: 2770,
+          price: 292,
+          quantity: 4809,
+          lastUpdated: 1_790_683_200_000,
+          market: "us-2-113",
+          ok: true,
+        },
+        {
+          itemId: 2589,
+          price: 125,
+          quantity: 50,
+          lastUpdated: 1_790_683_200_000,
+          market: "us-2-113",
+          ok: true,
+        },
+      ]);
     } finally {
       globalThis.fetch = originalFetch;
     }
   });
 
-  it("considera preço null como indisponível, sem transformá-lo em zero disponível", async () => {
+  it("não transforma um item ausente ou ask null em preço disponível", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = (async () =>
-      jsonResponse({ row: [null, null, 1_790_683_200_000] })) as typeof fetch;
+      jsonResponse({
+        t: 1_790_683_200_000,
+        f: ["ask", "listed"],
+        items: [{ id: 2770, o: [null, 0] }],
+      })) as typeof fetch;
 
     try {
-      const [price] = await fetchItemPricesFromAuctionHouse([2589]);
+      const [price, missingItem] = await fetchItemPricesFromAuctionHouse([2770, 99999]);
       assert.equal(price.ok, false);
       assert.equal(price.price, 0);
-      assert.equal(price.quantity, null);
+      assert.equal(price.quantity, 0);
       assert.equal(price.lastUpdated, 1_790_683_200_000);
-      assert.equal(price.live, false);
+      assert.equal(missingItem.ok, false);
+      assert.equal(missingItem.price, 0);
     } finally {
       globalThis.fetch = originalFetch;
     }
   });
 
-  it("usa a chave configurada para solicitar preços ao vivo", async () => {
+  it("reporta resposta inválida sem um campo ask", async () => {
     const originalFetch = globalThis.fetch;
-    const originalApiKey = process.env.AUCTIONHOUSE_API_KEY;
-    let authorization = "";
-    process.env.AUCTIONHOUSE_API_KEY = "test-api-key";
-    globalThis.fetch = (async (_input, init) => {
-      authorization = new Headers(init?.headers).get("Authorization") ?? "";
-      return jsonResponse({ row: [125, 50, 1_790_683_200_000], live: true });
-    }) as typeof fetch;
-
-    try {
-      const [price] = await fetchItemPricesFromAuctionHouse([2589]);
-      assert.equal(authorization, "Bearer test-api-key");
-      assert.equal(price.live, true);
-    } finally {
-      globalThis.fetch = originalFetch;
-      if (originalApiKey === undefined) {
-        delete process.env.AUCTIONHOUSE_API_KEY;
-      } else {
-        process.env.AUCTIONHOUSE_API_KEY = originalApiKey;
-      }
-    }
-  });
-
-  it("explica quando a chave não tem acesso a preços ao vivo", async () => {
-    const originalFetch = globalThis.fetch;
-    const originalConsoleError = console.error;
-    globalThis.fetch = (async () => new Response("", { status: 403 })) as typeof fetch;
-    console.error = () => undefined;
+    globalThis.fetch = (async () =>
+      jsonResponse({ t: 1_790_683_200_000, f: ["median"], items: [] })) as typeof fetch;
 
     try {
       await assert.rejects(
-        fetchItemPricesFromAuctionHouse([2589]),
-        /api\.read e prices\.live/,
+        fetchItemPricesFromAuctionHouse([2770]),
+        /não contém o preço ask/,
       );
     } finally {
       globalThis.fetch = originalFetch;
-      console.error = originalConsoleError;
     }
   });
 });
